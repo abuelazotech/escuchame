@@ -8,11 +8,16 @@ Repositorio: https://github.com/abuelazotech/escuchame
 
 ## Estados
 
-- **Apagado**: no ejecuta comandos ni dictado.
-- **Control activo**: escucha frases y ejecuta comandos configurados.
-- **Dictado activo**: escribe el texto reconocido en la aplicación activa.
+- **Apagado** (gris): no ejecuta comandos ni dictado, pero el micrófono sigue abierto.
+- **Control activo** (verde): escucha frases y ejecuta comandos configurados.
+- **Dictado activo** (ámbar): escribe el texto reconocido en la aplicación activa.
 
 El cambio de estado se hace desde el icono del panel, con la tecla rápida configurable (por defecto `Super+Alt+V`) o diciendo «escúchame» y «ensordece».
+
+Aclaraciones sobre las palabras de voz:
+
+- «escúchame» activa el control. «ensordece» lo **silencia**: vuelve a Apagado y deja de dictar o ejecutar comandos, pero **no apaga el micrófono**.
+- Con la opción «Oír «escúchame» y «ensordece» incluso en Apagado» marcada, en Apagado el micrófono sigue escuchando solo esas dos frases para poder reactivarse por voz. Para volver a activar, di «escúchame» o usa el icono/la tecla rápida.
 
 ## Indicador de panel
 

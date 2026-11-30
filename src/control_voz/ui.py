@@ -228,13 +228,14 @@ class SettingsWindow(Gtk.Window):
 4. En <b>Frase para activarla</b> escribe lo que dirás, por ejemplo <i>abrir OBS</i>.
 5. Pulsa <b>Añadir a la lista</b> y, al terminar, <b>Guardar</b>.
 
-<b>3. Activar, desactivar y dictar</b>
-1. Escúchame arranca siempre desactivado (gris).
-2. Di <i>escúchame</i>: se activa el modo comando y aparece «Escuchando...» durante 3 segundos.
-3. Di <i>ensordece</i> para volver a apagarlo, tanto desde comando como desde dictado; aparece «En silencio...».
-4. Desde el modo comando di <i>modo dictado</i> para escribir lo que digas, y <i>modo comando</i> para volver.
-5. También puedes usar el icono del panel, la tecla <b>Super+Alt+V</b> o la frase <i>apagar control</i>.
-6. En <b>General</b> puedes desactivar el escucha-permanente y el arranque desactivado.
+<b>3. Activar, silenciar y dictar</b>
+1. Escúchame arranca en estado Apagado (gris).
+2. Di <i>escúchame</i>: pasa a Control activo (verde) y aparece «Escuchando...» durante 3 segundos.
+3. Di <i>ensordece</i> para volver a Apagado, tanto desde comando como desde dictado: deja de dictar y de ejecutar comandos, pero no cierra el micrófono. Aparece «En silencio...».
+4. Para volver a activar, di <i>escúchame</i>.
+5. Desde el modo comando di <i>modo dictado</i> para escribir lo que digas, y <i>modo comando</i> para volver.
+6. También puedes usar el icono del panel, la tecla <b>Super+Alt+V</b> o la frase <i>apagar control</i>.
+7. En <b>General</b> puedes desactivar que se oigan «escúchame» y «ensordece» en Apagado, y el arranque desactivado.
 
 <b>Consejos</b>
 - Usa frases cortas y diferentes entre sí.
@@ -276,6 +277,7 @@ class SettingsWindow(Gtk.Window):
 - Corrige lo mínimo, por ejemplo <i>cadenlai</i>, en vez de frases largas.
 - Para nombres de aplicaciones, a veces basta con añadir la frase mal dicha en la pestaña <b>Comandos</b>.
 - «escúchame» y «ensordece» se reconocen también al dictar y no se escriben en el texto.
+- La palabra para activar es «escúchame»; «ensordece» solo silencia.
 - Si cuesta entenderte, revisa el modelo Vosk y el micrófono en <b>General</b>.
 """)
 
@@ -480,7 +482,11 @@ class SettingsWindow(Gtk.Window):
         self.autostart_check.set_active(bool(self.config.get("autostart", False)))
         box.pack_start(self.autostart_check, False, False, 0)
 
-        self.wake_check = Gtk.CheckButton(label="Escuchar siempre «escúchame» / «ensordece»")
+        self.wake_check = Gtk.CheckButton(label="Oír «escúchame» y «ensordece» incluso en Apagado")
+        self.wake_check.set_tooltip_text(
+            "Marcado: en Apagado el micrófono sigue escuchando solo esas dos frases. "
+            "Desmarcado: en Apagado no reacciona a la voz; activa desde el icono o con Super+Alt+V."
+        )
         self.wake_check.set_active(bool(self.config.get("wake_word_enabled", True)))
         box.pack_start(self.wake_check, False, False, 0)
 
@@ -494,7 +500,9 @@ class SettingsWindow(Gtk.Window):
 
         info = Gtk.Label(
             label="Estados: Apagado (gris), Control activo (verde), Dictado activo (ámbar). "
-                  "«escúchame» activa el control y «ensordece» lo desactiva; el despertar mantiene el micrófono activo.",
+                  "«escúchame» activa el control y «ensordece» lo silencia y vuelve a Apagado: "
+                  "deja de dictar y de ejecutar comandos, pero el micrófono sigue abierto y, "
+                  "si está marcada la opción anterior, sigue oyendo «escúchame» para reactivarse.",
             xalign=0,
         )
         info.set_line_wrap(True)
