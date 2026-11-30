@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -25,6 +26,49 @@ def _similarity(a: str, b: str) -> float:
     if not a or not b:
         return 0.0
     return SequenceMatcher(None, a, b).ratio()
+
+
+PUNCTUATION_SIGNS = {
+    "coma": ",",
+    "punto seguido": ".",
+    "punto y aparte": ".\n\n",
+    "dos puntos": ":",
+    "punto y coma": ";",
+    "signo de exclamacion": "!",
+    "signo de interrogacion": "?",
+    "puntos suspensivos": "...",
+}
+
+
+def _punctuate_dictation(text: str) -> tuple[str, bool]:
+    """Sustituye frases de puntuación por su signo. Devuelve texto y si hubo cambio."""
+    tokens = list(re.finditer(r"[^\W_]+", text, flags=re.UNICODE))
+    if not tokens:
+        return text, False
+    folded = [_normalize_text(match.group(0)) for match in tokens]
+    keys = sorted(PUNCTUATION_SIGNS, key=lambda key: (-len(key.split()), -len(key)))
+    parts: list[str] = []
+    cursor = 0
+    index = 0
+    changed = False
+    while index < len(tokens):
+        hit = None
+        for key in keys:
+            words = key.split()
+            if folded[index:index + len(words)] == words:
+                hit = (key, len(words))
+                break
+        if hit:
+            key, count = hit
+            parts.append(text[cursor:tokens[index].start()].rstrip())
+            parts.append(PUNCTUATION_SIGNS[key])
+            cursor = tokens[index + count - 1].end()
+            index += count
+            changed = True
+        else:
+            index += 1
+    parts.append(text[cursor:])
+    return "".join(parts), changed
 
 
 @dataclass
@@ -153,9 +197,19 @@ class VoiceEngine:
                         continue
                 if rec_dict.AcceptWaveform(data):
                     text = json.loads(rec_dict.Result()).get("text", "").strip()
+                    if text and detect_wake(text):
+                        # El reconocedor de dictado puede finalizar la misma
+                        # palabra antes que el de wake word; no la escribimos.
+                        rec_dict.Reset()
+                        continue
                     if text:
                         corrected = apply_corrections_to_text(text, self.corrections)
-                        self._type_text(corrected + " ")
+                        punctuated, has_sign = _punctuate_dictation(corrected)
+                        if has_sign:
+                            suffix = "" if punctuated.endswith((" ", "\n")) else " "
+                            self._type_text(punctuated + suffix, backspace=True)
+                        else:
+                            self._type_text(corrected + " ")
                 # if no final dictation, ignore partials
 
         try:
@@ -215,9 +269,19 @@ class VoiceEngine:
         log_unknown(text)
         return False
 
-    def _type_text(self, text: str) -> None:
+    def _type_text(self, text: str, backspace: bool = False) -> None:
         try:
-            subprocess.Popen(["xdotool", "type", "--clearmodifiers", "--delay", "1", text])
+            if backspace:
+                subprocess.run(["xdotool", "key", "BackSpace"], check=False)
+            try:
+                subprocess.run(
+                    ["xclip", "-selection", "clipboard"],
+                    input=text.encode("utf-8"),
+                    check=False,
+                )
+                subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
+            except FileNotFoundError:
+                subprocess.Popen(["xdotool", "type", "--clearmodifiers", "--delay", "1", text])
             self.on_event(EngineEvent("dictation", text.strip()))
         except Exception:
             pass
