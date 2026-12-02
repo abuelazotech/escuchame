@@ -1,3 +1,12 @@
+control-voz (0.1.4) stable; urgency=medium
+
+  * Arreglar el dictado dentro de terminales como Wave, Ghostty o Aider:
+    ahora se pega con Ctrl+Shift+V cuando la ventana activa es una terminal.
+  * Añadir el ajuste paste_shortcut (auto, ctrl+v o ctrl+shift+v).
+  * Declarar xclip como dependencia para pegar el dictado.
+
+ -- Angelino Santana (El Abuelazo Tech) <elabuelazotech@gmail.com>  Wed, 02 Dec 2026 03:00:00 +0000
+
 control-voz (0.1.3) stable; urgency=medium
 
   * Aclarar los estados y las palabras de activación en la interfaz y la ayuda.

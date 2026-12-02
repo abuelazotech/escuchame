@@ -19,6 +19,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "autostart": False,
     "show_notifications": True,
     "microphone_source": "",
+    "paste_shortcut": "auto",  # auto | ctrl+v | ctrl+shift+v
     "dictionary": [
         "linux mint",
         "control por voz",

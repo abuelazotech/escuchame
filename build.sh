@@ -36,7 +36,7 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: all
-Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-xapp-1.0, gir1.2-keybinder-3.0, xdotool, pulseaudio-utils
+Depends: python3, python3-gi, gir1.2-gtk-3.0, gir1.2-xapp-1.0, gir1.2-keybinder-3.0, xdotool, xclip, pulseaudio-utils
 Recommends: python3-vosk
 Maintainer: Angelino Santana (El Abuelazo Tech) <elabuelazotech@gmail.com>
 Description: Escúchame: dictado y control por voz para Linux Mint Cinnamon

@@ -28,6 +28,53 @@ def _similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio()
 
 
+# Ventanas que necesitan Ctrl+Shift+V para pegar (Ctrl+V no pega en terminales).
+TERMINAL_WM_CLASSES = (
+    "wave",
+    "ghostty",
+    "gnome-terminal",
+    "konsole",
+    "xterm",
+    "alacritty",
+    "kitty",
+    "wezterm",
+    "tilix",
+    "terminator",
+    "mate-terminal",
+    "xfce4-terminal",
+    "lxterminal",
+    "urxvt",
+    "terminology",
+)
+
+
+def _active_window_class() -> str:
+    """Devuelve el WM_CLASS de la ventana activa en minúsculas ('' si falla)."""
+    try:
+        wid = subprocess.check_output(
+            ["xdotool", "getactivewindow"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        if not wid:
+            return ""
+        salida = subprocess.check_output(
+            ["xprop", "-id", wid, "WM_CLASS"], text=True, stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        return ""
+    if "=" not in salida:
+        return ""
+    resto = salida.split("=", 1)[1]
+    nombres = re.findall(r'"([^"]+)"', resto)
+    if nombres:
+        return " ".join(nombres).lower()
+    return resto.strip().strip('"').lower()
+
+
+def _is_terminal_window() -> bool:
+    clase = _active_window_class()
+    return any(nombre in clase for nombre in TERMINAL_WM_CLASSES)
+
+
 PUNCTUATION_SIGNS = {
     "coma": ",",
     "punto seguido": ".",
@@ -269,6 +316,17 @@ class VoiceEngine:
         log_unknown(text)
         return False
 
+    def _paste_shortcut(self) -> str:
+        """Atajo para pegar: en terminales Ctrl+Shift+V, en el resto Ctrl+V.
+
+        Se puede forzar con la clave ``paste_shortcut`` del config
+        ("ctrl+v" o "ctrl+shift+v").
+        """
+        modo = str(self.config.get("paste_shortcut", "auto")).strip().lower()
+        if modo in {"ctrl+v", "ctrl+shift+v"}:
+            return modo
+        return "ctrl+shift+v" if _is_terminal_window() else "ctrl+v"
+
     def _type_text(self, text: str, backspace: bool = False) -> None:
         try:
             if backspace:
@@ -279,7 +337,9 @@ class VoiceEngine:
                     input=text.encode("utf-8"),
                     check=False,
                 )
-                subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
+                subprocess.Popen(
+                    ["xdotool", "key", "--clearmodifiers", self._paste_shortcut()]
+                )
             except FileNotFoundError:
                 subprocess.Popen(["xdotool", "type", "--clearmodifiers", "--delay", "1", text])
             self.on_event(EngineEvent("dictation", text.strip()))
