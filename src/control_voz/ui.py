@@ -151,6 +151,8 @@ class ControlVozApp:
             GLib.idle_add(self.popup.show_message, "Escuchando...", 3)
         elif event.kind == "sleep":
             GLib.idle_add(self.popup.show_message, "En silencio...", 2)
+        elif event.kind == "info":
+            GLib.idle_add(self.indicator.set_tooltip_text, f"{APP_NAME}: {event.text}")
 
     def _refresh_tooltip(self):
         state = self.config.get("state", "off")
@@ -230,12 +232,14 @@ class SettingsWindow(Gtk.Window):
 
 <b>3. Activar, silenciar y dictar</b>
 1. Escúchame arranca en estado Apagado (gris).
-2. Di <i>escúchame</i>: pasa a Control activo (verde) y aparece «Escuchando...» durante 3 segundos.
-3. Di <i>ensordece</i> para volver a Apagado, tanto desde comando como desde dictado: deja de dictar y de ejecutar comandos, pero no cierra el micrófono. Aparece «En silencio...».
-4. Para volver a activar, di <i>escúchame</i>.
-5. Desde el modo comando di <i>modo dictado</i> para escribir lo que digas, y <i>modo comando</i> para volver.
-6. También puedes usar el icono del panel, la tecla <b>Super+Alt+V</b> o la frase <i>apagar control</i>.
-7. En <b>General</b> puedes desactivar que se oigan «escúchame» y «ensordece» en Apagado, y el arranque desactivado.
+2. En Apagado, di <i>escúchame</i>: pasa a Control activo (verde) y aparece «Escuchando...» durante 3 segundos.
+3. En Control activo, los comandos se ejecutan al decirlos.
+4. Di <i>modo dictado</i> para escribir lo que digas. En Dictado activo el texto es texto: los comandos no se ejecutan.
+5. Para volver a Control activo desde Dictado, di <i>modo control</i>.
+6. Di <i>ensordece</i> para volver a Apagado desde cualquier modo: deja de dictar y de ejecutar comandos, pero no cierra el micrófono. Aparece «En silencio...».
+7. «escúchame» solo cambia de modo en Apagado; si lo dices dictando, se escribe como texto normal.
+8. También puedes usar el icono del panel, la tecla <b>Super+Alt+V</b> o la frase <i>apagar control</i>.
+9. En <b>General</b> puedes desactivar que se oigan «escúchame» y «ensordece» en Apagado, y el arranque desactivado.
 
 <b>Consejos</b>
 - Usa frases cortas y diferentes entre sí.
@@ -254,8 +258,8 @@ class SettingsWindow(Gtk.Window):
 3. Pulsa <b>Guardar</b>. Así el reconocimiento la entenderá mejor.
 
 <b>2. Corregir una frase que Vosk entiende mal</b>
-1. Activa <b>Control activo</b> desde el icono del panel (o di <i>modo comando</i>).
-2. Mira <i>~/.config/control-voz/no-reconocido.txt</i>: ahí se acumulan las frases que no encajaron con ningún comando.
+1. Activa <b>Control activo</b> desde el icono del panel (o di <i>modo control</i>).
+2. Mira <i>~/.config/control-voz/no-reconocido.txt</i>: ahí se acumulan las frases que, en modo control, no encajaron con ningún comando.
 3. Di <i>corregir</i>, la frase tal como la oyó Vosk, la palabra <i>es</i> y al final la frase correcta.
    Ejemplo: si entiende <i>abrir cadenlai</i> y tú quieres <i>abrir kdenlive</i>, di:
    <i>corregir abrir cadenlai es abrir kdenlive</i>.
@@ -276,8 +280,8 @@ class SettingsWindow(Gtk.Window):
 <b>Consejos</b>
 - Corrige lo mínimo, por ejemplo <i>cadenlai</i>, en vez de frases largas.
 - Para nombres de aplicaciones, a veces basta con añadir la frase mal dicha en la pestaña <b>Comandos</b>.
-- «escúchame» y «ensordece» se reconocen también al dictar y no se escriben en el texto.
-- La palabra para activar es «escúchame»; «ensordece» solo silencia.
+- En dictado, «escúchame» se escribe como texto; «ensordece», «modo control» y «modo dictado» sí se interpretan.
+- «modo control» pasa a Control activo y «modo dictado» vuelve a dictado; «ensordece» apaga.
 - Si cuesta entenderte, revisa el modelo Vosk y el micrófono en <b>General</b>.
 """)
 
@@ -447,24 +451,38 @@ class SettingsWindow(Gtk.Window):
         grid = Gtk.Grid(column_spacing=8, row_spacing=8)
         box.pack_start(grid, False, False, 0)
 
-        grid.attach(Gtk.Label(label="Modelo Vosk", xalign=0), 0, 0, 1, 1)
+        grid.attach(Gtk.Label(label="Modelo de dictado", xalign=0), 0, 0, 1, 1)
         self.model_entry = Gtk.Entry(text=self.config.get("model_path", ""))
         self.model_entry.set_hexpand(True)
         model_box = Gtk.Box(spacing=4)
         model_box.pack_start(self.model_entry, True, True, 0)
         btn_model = Gtk.Button(label="Buscar...")
-        btn_model.connect("clicked", self._choose_model)
+        btn_model.connect("clicked", lambda *_: self._choose_model(self.model_entry))
         model_box.pack_start(btn_model, False, False, 0)
         btn_model_help = Gtk.Button(label="Ayuda modelo")
         btn_model_help.connect("clicked", self._model_help)
         model_box.pack_start(btn_model_help, False, False, 0)
         grid.attach(model_box, 1, 0, 1, 1)
 
-        grid.attach(Gtk.Label(label="Hotkey", xalign=0), 0, 1, 1, 1)
-        self.hotkey_entry = Gtk.Entry(text=self.config.get("hotkey", ""))
-        grid.attach(self.hotkey_entry, 1, 1, 1, 1)
+        grid.attach(Gtk.Label(label="Modelo ligero (voz y comandos)", xalign=0), 0, 1, 1, 1)
+        self.light_model_entry = Gtk.Entry(text=self.config.get("light_model_path", ""))
+        self.light_model_entry.set_hexpand(True)
+        self.light_model_entry.set_tooltip_text(
+            "Se usa para «escúchame», «ensordece» y los comandos, y queda cargado siempre. "
+            "Déjalo vacío o con el mismo valor que el de dictado para usar un único modelo."
+        )
+        light_box = Gtk.Box(spacing=4)
+        light_box.pack_start(self.light_model_entry, True, True, 0)
+        btn_light = Gtk.Button(label="Buscar...")
+        btn_light.connect("clicked", lambda *_: self._choose_model(self.light_model_entry))
+        light_box.pack_start(btn_light, False, False, 0)
+        grid.attach(light_box, 1, 1, 1, 1)
 
-        grid.attach(Gtk.Label(label="Micrófono (source Pulse)", xalign=0), 0, 2, 1, 1)
+        grid.attach(Gtk.Label(label="Hotkey", xalign=0), 0, 2, 1, 1)
+        self.hotkey_entry = Gtk.Entry(text=self.config.get("hotkey", ""))
+        grid.attach(self.hotkey_entry, 1, 2, 1, 1)
+
+        grid.attach(Gtk.Label(label="Micrófono (source Pulse)", xalign=0), 0, 3, 1, 1)
         self.mic_entry = Gtk.Entry(text=self.config.get("microphone_source", ""))
         self.mic_entry.set_hexpand(True)
         mic_box = Gtk.Box(spacing=4)
@@ -472,7 +490,7 @@ class SettingsWindow(Gtk.Window):
         btn_mic = Gtk.Button(label="Detectar")
         btn_mic.connect("clicked", self._detect_mic)
         mic_box.pack_start(btn_mic, False, False, 0)
-        grid.attach(mic_box, 1, 2, 1, 1)
+        grid.attach(mic_box, 1, 3, 1, 1)
 
         self.notify_check = Gtk.CheckButton(label="Mostrar notificaciones")
         self.notify_check.set_active(bool(self.config.get("show_notifications", True)))
@@ -500,9 +518,10 @@ class SettingsWindow(Gtk.Window):
 
         info = Gtk.Label(
             label="Estados: Apagado (gris), Control activo (verde), Dictado activo (ámbar). "
-                  "«escúchame» activa el control y «ensordece» lo silencia y vuelve a Apagado: "
-                  "deja de dictar y de ejecutar comandos, pero el micrófono sigue abierto y, "
-                  "si está marcada la opción anterior, sigue oyendo «escúchame» para reactivarse.",
+                  "En Apagado, «escúchame» activa el control. «modo control» y «modo dictado» "
+                  "cambian entre control y dictado. «ensordece» vuelve a Apagado: deja de dictar "
+                  "y de ejecutar comandos, pero el micrófono sigue abierto y, si está marcada la "
+                  "opción anterior, sigue oyendo «escúchame» para reactivarse.",
             xalign=0,
         )
         info.set_line_wrap(True)
@@ -689,12 +708,12 @@ class SettingsWindow(Gtk.Window):
         if itr:
             store.remove(itr)
 
-    def _choose_model(self, *_):
+    def _choose_model(self, entry):
         dialog = Gtk.FileChooserDialog(title="Seleccionar carpeta del modelo Vosk", parent=self, action=Gtk.FileChooserAction.SELECT_FOLDER)
         dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
         resp = dialog.run()
         if resp == Gtk.ResponseType.OK and dialog.get_filename():
-            self.model_entry.set_text(dialog.get_filename())
+            entry.set_text(dialog.get_filename())
         dialog.destroy()
 
     def _model_help(self, *_):
@@ -755,6 +774,7 @@ class SettingsWindow(Gtk.Window):
         self.config["commands"] = cmds or self.config.get("commands", [])
         self.config["dictionary"] = words or self.config.get("dictionary", [])
         self.config["model_path"] = self.model_entry.get_text().strip()
+        self.config["light_model_path"] = self.light_model_entry.get_text().strip()
         self.config["hotkey"] = self.hotkey_entry.get_text().strip() or self.config.get("hotkey")
         self.config["microphone_source"] = self.mic_entry.get_text().strip()
         self.config["show_notifications"] = self.notify_check.get_active()

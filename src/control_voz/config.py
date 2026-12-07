@@ -12,6 +12,10 @@ DEFAULT_MODEL = str(Path.home() / ".local/share/control-voz/modelos/vosk-model-s
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "model_path": DEFAULT_MODEL,
+    # Modelo pequeño para wake word y comandos: se mantiene cargado siempre.
+    # El de dictado (model_path) se carga solo al dictar y se libera después.
+    "light_model_path": DEFAULT_MODEL,
+    "dictation_unload_seconds": 90,
     "hotkey": DEFAULT_HOTKEY,
     "state": "off",  # off | command | dictation
     "start_off": True,
@@ -35,7 +39,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         {"phrase": "maximizar ventana", "action": "key", "value": "super+Up", "enabled": True},
         {"phrase": "siguiente ventana", "action": "key", "value": "alt+Tab", "enabled": True},
         {"phrase": "modo dictado", "action": "mode", "value": "dictation", "enabled": True},
-        {"phrase": "modo comando", "action": "mode", "value": "command", "enabled": True},
+        {"phrase": "modo control", "action": "mode", "value": "command", "enabled": True},
         {"phrase": "apagar control", "action": "mode", "value": "off", "enabled": True},
     ],
 }

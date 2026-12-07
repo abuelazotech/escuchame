@@ -12,12 +12,16 @@ Repositorio: https://github.com/abuelazotech/escuchame
 - **Control activo** (verde): escucha frases y ejecuta comandos configurados.
 - **Dictado activo** (ámbar): escribe el texto reconocido en la aplicación activa.
 
-El cambio de estado se hace desde el icono del panel, con la tecla rápida configurable (por defecto `Super+Alt+V`) o diciendo «escúchame» y «ensordece».
+El cambio de estado se hace desde el icono del panel, con la tecla rápida configurable (por defecto `Super+Alt+V`) o con frases de voz.
 
-Aclaraciones sobre las palabras de voz:
+Palabras y frases de voz:
 
-- «escúchame» activa el control. «ensordece» lo **silencia**: vuelve a Apagado y deja de dictar o ejecutar comandos, pero **no apaga el micrófono**.
-- Con la opción «Oír «escúchame» y «ensordece» incluso en Apagado» marcada, en Apagado el micrófono sigue escuchando solo esas dos frases para poder reactivarse por voz. Para volver a activar, di «escúchame» o usa el icono/la tecla rápida.
+- «escúchame» activa **Control activo** desde Apagado. Si lo dices mientras dictas, se escribe como texto normal.
+- «modo control» pasa a **Control activo** desde Dictado.
+- «modo dictado» pasa a **Dictado activo**.
+- «ensordece» vuelve a **Apagado** desde cualquier modo: deja de dictar y de ejecutar comandos, pero **no apaga el micrófono**.
+- En **Dictado activo** el texto es texto: los comandos **no** se ejecutan. Para ejecutar uno, di «modo control» y dilo en **Control activo**.
+- Con la opción «Oír «escúchame» y «ensordece» incluso en Apagado» marcada, en Apagado el micrófono sigue escuchando solo esas dos frases para poder reactivarse por voz.
 
 ## Indicador de panel
 
@@ -44,7 +48,7 @@ La GUI permite:
 - Añadir/editar comandos de voz (frase, acción, valor).
 - Añadir palabras/frases al diccionario de reconocimiento.
 - Corregir frases mal reconocidas desde la pestaña **Correcciones**.
-- Cambiar modelo Vosk, hotkey y micrófono.
+- Cambiar el modelo de dictado, el modelo ligero (voz y comandos), el hotkey y el micrófono.
 
 Archivo de configuración: `~/.config/control-voz/config.json`.
 Correcciones: `~/.config/control-voz/correcciones.txt`.

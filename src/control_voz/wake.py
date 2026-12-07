@@ -12,6 +12,11 @@ _PHRASES = {
     SLEEP: ("ensordece", "en sordece"),
 }
 _THRESHOLD = 0.95
+_WAKE_PRIORITY = {
+    "escuchame",
+    "escucha me",
+}
+
 
 
 def _similar(a: str, b: str) -> float:
@@ -24,7 +29,8 @@ def detect_wake(text: str) -> str | None:
     tokens = [token for token in normalize_text(text).split() if token]
     if not tokens:
         return None
-    for kind, phrases in _PHRASES.items():
+
+    def _matches(phrases):
         for phrase in phrases:
             words = phrase.split()
             if len(words) > len(tokens):
@@ -32,5 +38,12 @@ def detect_wake(text: str) -> str | None:
             for index in range(len(tokens) - len(words) + 1):
                 window = tokens[index:index + len(words)]
                 if all(_similar(a, b) >= _THRESHOLD for a, b in zip(window, words)):
-                    return kind
+                    return True
+        return False
+
+    # "escúchame" solo activa; si aparece, tiene prioridad sobre "ensordece".
+    if _matches(_PHRASES[WAKE]):
+        return WAKE
+    if _matches(_PHRASES[SLEEP]):
+        return SLEEP
     return None

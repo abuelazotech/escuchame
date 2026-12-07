@@ -1,3 +1,18 @@
+control-voz (0.1.5) stable; urgency=medium
+
+  * Evitar que el dictado ejecute comandos por error: en Dictado activo el texto
+    ya no se compara con la lista de comandos.
+  * Usar «modo control» para pasar de dictado a control y «modo dictado» para volver.
+  * Exigir coincidencia casi exacta en los comandos que cierran ventanas o terminales.
+  * Cargar el modelo grande solo mientras se dicta y liberarlo después: en reposo
+    el consumo de memoria baja de unos 3,4 GB a unos 200 MB y el de CPU de un
+    35-40 % a menos del 10 % de un núcleo.
+  * Usar un modelo ligero para «escúchame», «ensordece» y los comandos, con los
+    ajustes light_model_path y dictation_unload_seconds.
+  * Actualizar la ayuda, el README, la página del manual y los metadatos.
+
+ -- Angelino Santana (El Abuelazo Tech) <elabuelazotech@gmail.com>  Thu, 03 Dec 2026 00:00:00 +0000
+
 control-voz (0.1.4) stable; urgency=medium
 
   * Arreglar el dictado dentro de terminales como Wave, Ghostty o Aider:

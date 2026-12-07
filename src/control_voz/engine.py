@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import ctypes
+import fcntl
+import gc
 import json
-import queue
+import os
 import re
 import subprocess
 import threading
+import time
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Callable
@@ -26,6 +30,12 @@ def _similarity(a: str, b: str) -> float:
     if not a or not b:
         return 0.0
     return SequenceMatcher(None, a, b).ratio()
+
+
+# Acciones destructivas: exigen coincidencia casi exacta para no cerrar nada por error.
+STRICT_COMMAND_PHRASES = {
+    _normalize_text(p) for p in ("cerrar ventana", "cerrar terminal", "cerrar ghostty")
+}
 
 
 # Ventanas que necesitan Ctrl+Shift+V para pegar (Ctrl+V no pega en terminales).
@@ -135,6 +145,16 @@ class VoiceEngine:
         self._stop = threading.Event()
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
+        # Modelo ligero (siempre cargado: wake word y comandos) y modelo de
+        # dictado (grande, cargado solo mientras se dicta).
+        self._light_model = None
+        self._heavy_model = None
+        self._dict_rec = None
+        self._light_path = ""
+        self._heavy_path = ""
+        self._unload_at: float | None = None
+        self._model_cls = None
+        self._recognizer_cls = None
 
     def start(self) -> None:
         with self._lock:
@@ -159,12 +179,29 @@ class VoiceEngine:
             thread.join(timeout=10)
         self._thread = None
         self._proc = None
+        self._dict_rec = None
+        self._heavy_model = None
+        self._light_model = None
+        self._unload_at = None
+        gc.collect()
 
     def set_state(self, state: str) -> None:
         if state not in {"off", "command", "dictation"}:
             return
         self.state = state
         self.on_event(EngineEvent("state", state))
+
+    def _model_paths(self) -> tuple[str, str]:
+        """Devuelve (modelo ligero, modelo de dictado).
+
+        El ligero se usa para wake word y comandos; si no existe se cae al de
+        dictado para no romper instalaciones antiguas.
+        """
+        heavy = str(self.config.get("model_path", "") or "").strip()
+        light = str(self.config.get("light_model_path", "") or "").strip()
+        if not light or not os.path.isdir(light):
+            light = heavy
+        return light, heavy
 
     def _run(self) -> None:
         try:
@@ -173,24 +210,30 @@ class VoiceEngine:
             self.on_event(EngineEvent("error", f"Vosk no disponible: {e}"))
             return
 
-        model_path = self.config.get("model_path", "")
+        SetLogLevel(-1)
+        self._model_cls = Model
+        self._recognizer_cls = KaldiRecognizer
+
+        light_path, heavy_path = self._model_paths()
+        self._light_path, self._heavy_path = light_path, heavy_path
         try:
-            SetLogLevel(-1)
-            model = Model(model_path)
+            self._light_model = Model(light_path)
         except Exception as e:
             self.on_event(EngineEvent("error", f"No se pudo cargar el modelo Vosk. Configura la ruta en Configuración. Detalle: {e}"))
             return
 
         commands = [Command(**c) for c in self.config.get("commands", []) if c.get("enabled", True)]
         phrases = [c.phrase for c in commands]
-        phrases.extend(["modo comando", "modo dictado", "apagar control", "activar control", "activar dictado"])
+        phrases.extend(["modo control", "modo comando", "modo dictado", "apagar control", "activar control", "activar dictado"])
         phrases.extend(self.config.get("dictionary", []))
         phrases = sorted({p for p in phrases if p})
 
         grammar = json.dumps(phrases, ensure_ascii=False)
-        rec_cmd = KaldiRecognizer(model, 16000, grammar)
-        rec_dict = KaldiRecognizer(model, 16000)
-        rec_wake = KaldiRecognizer(model, 16000) if self.wake_word_enabled else None
+        rec_cmd = KaldiRecognizer(self._light_model, 16000, grammar)
+        rec_wake = KaldiRecognizer(self._light_model, 16000) if self.wake_word_enabled else None
+        if light_path == heavy_path:
+            # Un solo modelo: el dictado reutiliza el que ya está cargado.
+            self._dict_rec = KaldiRecognizer(self._light_model, 16000)
 
         source = self.config.get("microphone_source") or _default_source()
         cmd = [
@@ -211,8 +254,18 @@ class VoiceEngine:
 
         self.on_event(EngineEvent("state", self.state))
         assert self._proc.stdout is not None
+        fd = self._proc.stdout.fileno()
         while not self._stop.is_set():
-            data = self._proc.stdout.read(4000)
+            if self.state == "dictation" and self._dict_rec is None:
+                if not self._load_dictation():
+                    self.set_state("off")
+                    continue
+            try:
+                data = os.read(fd, 4000)
+            except (BlockingIOError, InterruptedError):
+                continue
+            except OSError:
+                break
             if not data:
                 break
             if rec_wake is not None and rec_wake.AcceptWaveform(data):
@@ -221,33 +274,48 @@ class VoiceEngine:
                 if kind:
                     rec_wake.Reset()
                     rec_cmd.Reset()
-                    rec_dict.Reset()
+                    self._reset_dict()
+                    # En dictado, "escúchame" es texto normal: no debe activar ni bloquearse.
+                    if self.state == "dictation" and kind == WAKE:
+                        corrected = apply_corrections_to_text(heard, self.corrections)
+                        punctuated, has_sign = _punctuate_dictation(corrected)
+                        if has_sign:
+                            suffix = "" if punctuated.endswith((" ", "\n")) else " "
+                            self._type_text(punctuated + suffix, backspace=True)
+                        else:
+                            self._type_text(corrected + " ")
+                        continue
                     self._handle_wake(kind)
                     continue
             if self.state == "off":
+                self._maybe_unload_dictation()
                 continue
             if self.state == "command":
                 if rec_cmd.AcceptWaveform(data):
                     text = json.loads(rec_cmd.Result()).get("text", "").strip()
                     if text:
                         self._handle_command(text, commands)
-                rec_dict.Reset()
+                self._reset_dict()
             elif self.state == "dictation":
-                # control phrases still recognized
+                if self._dict_rec is None:
+                    continue
+                # En dictado el texto es texto: solo se atienden las frases de
+                # modo ("modo control", "apagar control") y las correcciones
+                # explícitas ("corregir ..."). Los comandos NO se ejecutan aquí:
+                # para eso hay que decir "modo control" y pasar a modo comando.
                 if rec_cmd.AcceptWaveform(data):
                     text = json.loads(rec_cmd.Result()).get("text", "").strip()
-                    if text and self._handle_mode_phrase(text):
-                        rec_dict.Reset()
-                        continue
-                    if text and self._handle_command(text, commands):
-                        rec_dict.Reset()
-                        continue
-                if rec_dict.AcceptWaveform(data):
-                    text = json.loads(rec_dict.Result()).get("text", "").strip()
-                    if text and detect_wake(text):
-                        # El reconocedor de dictado puede finalizar la misma
-                        # palabra antes que el de wake word; no la escribimos.
-                        rec_dict.Reset()
+                    if text:
+                        if self._handle_mode_phrase(text) or self._handle_correction(text):
+                            self._reset_dict()
+                            continue
+                if self._dict_rec.AcceptWaveform(data):
+                    text = json.loads(self._dict_rec.Result()).get("text", "").strip()
+                    if text and detect_wake(text) == SLEEP:
+                        # "ensordece" apaga; no se escribe en dictado.
+                        self.set_state("off")
+                        self.on_event(EngineEvent("sleep"))
+                        self._reset_dict()
                         continue
                     if text:
                         corrected = apply_corrections_to_text(text, self.corrections)
@@ -258,6 +326,7 @@ class VoiceEngine:
                         else:
                             self._type_text(corrected + " ")
                 # if no final dictation, ignore partials
+            self._maybe_unload_dictation()
 
         try:
             if self._proc:
@@ -266,8 +335,83 @@ class VoiceEngine:
             pass
         self._proc = None
 
+    def _load_dictation(self) -> bool:
+        """Carga el modelo grande solo cuando hace falta dictar."""
+        recognizer = self._recognizer_cls
+        if recognizer is None or self._light_model is None:
+            return False
+        if self._heavy_path == self._light_path:
+            self._dict_rec = recognizer(self._light_model, 16000)
+            return True
+        self.on_event(EngineEvent("info", "Cargando modelo de dictado, un momento..."))
+        try:
+            model = self._model_cls(self._heavy_path)
+        except Exception as e:
+            self.on_event(EngineEvent("error", f"No se pudo cargar el modelo de dictado: {e}"))
+            return False
+        self._heavy_model = model
+        self._dict_rec = recognizer(model, 16000)
+        # Lo que se haya dicho mientras cargaba ya no sirve: se descarta.
+        self._drain_audio()
+        self.on_event(EngineEvent("info", "Modelo de dictado listo"))
+        if self.state != "dictation":
+            self._free_dictation()
+        return True
+
+    def _free_dictation(self) -> None:
+        if self._light_path == self._heavy_path:
+            return
+        if self._dict_rec is None and self._heavy_model is None:
+            return
+        self._dict_rec = None
+        self._heavy_model = None
+        self._unload_at = None
+        gc.collect()
+        # Devolver al sistema la memoria del modelo grande, no solo al allocator.
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
+
+    def _maybe_unload_dictation(self) -> None:
+        """Libera el modelo grande tras un rato fuera del dictado."""
+        if self._dict_rec is None or self._light_path == self._heavy_path:
+            return
+        if self.state == "dictation":
+            self._unload_at = None
+            return
+        ahora = time.monotonic()
+        if self._unload_at is None:
+            espera = int(self.config.get("dictation_unload_seconds", 90) or 0)
+            self._unload_at = ahora + max(0, espera)
+        elif ahora >= self._unload_at:
+            self._free_dictation()
+
+    def _reset_dict(self) -> None:
+        if self._dict_rec is not None:
+            self._dict_rec.Reset()
+
+    def _drain_audio(self) -> None:
+        """Vacía el audio acumulado en la tubería de parec."""
+        proc = self._proc
+        if proc is None or proc.stdout is None:
+            return
+        fd = proc.stdout.fileno()
+        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+        fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+        try:
+            while True:
+                try:
+                    if not os.read(fd, 65536):
+                        break
+                except BlockingIOError:
+                    break
+        finally:
+            fcntl.fcntl(fd, fcntl.F_SETFL, flags)
+
     def _handle_mode_phrase(self, text: str) -> bool:
         mapping = {
+            "modo control": "command",
             "modo comando": "command",
             "activar control": "command",
             "modo dictado": "dictation",
@@ -282,7 +426,13 @@ class VoiceEngine:
         return False
 
     def _handle_wake(self, kind: str) -> None:
-        self.set_state("command" if kind == WAKE else "off")
+        if kind == WAKE:
+            # "escúchame" solo activa; si ya está activo, no cambia de modo.
+            if self.state == "off":
+                self.set_state("command")
+                self.on_event(EngineEvent(kind))
+            return
+        self.set_state("off")
         self.on_event(EngineEvent(kind))
 
     def _handle_correction(self, text: str) -> bool:
@@ -307,7 +457,8 @@ class VoiceEngine:
             return False
         score, best = scored[0]
         runner_up = scored[1][0] if len(scored) > 1 else 0.0
-        if score >= 0.78 and score - runner_up >= 0.08:
+        threshold = 0.95 if _normalize_text(best.phrase) in STRICT_COMMAND_PHRASES else 0.78
+        if score >= threshold and score - runner_up >= 0.08:
             result = run_command(best)
             if best.action == "mode" and result in {"off", "command", "dictation"}:
                 self.set_state(result)

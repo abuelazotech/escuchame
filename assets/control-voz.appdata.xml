@@ -6,7 +6,7 @@
   <name>Escúchame</name>
   <summary>Escúchame: dictado y control por voz para Linux Mint Cinnamon</summary>
   <description>
-    <p>Escúchame: aplicación con indicador en la bandeja del panel para activar el dictado, los comandos por voz o dejarlos en silencio. «ensordece» no cierra el micrófono: sigue oyendo «escúchame» para reactivarse.</p>
+    <p>Escúchame: aplicación con indicador en la bandeja del panel para activar el dictado, los comandos por voz o dejarlos en silencio. «ensordece» no cierra el micrófono: sigue oyendo «escúchame» para reactivarse. En dictado el texto es texto y los comandos no se ejecutan: di «modo control» para ejecutar comandos y «modo dictado» para volver a escribir.</p>
   </description>
   <developer id="com.elabuelazotech">
     <name>Angelino Santana (El Abuelazo Tech)</name>

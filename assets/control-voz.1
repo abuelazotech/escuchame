@@ -1,4 +1,4 @@
-.TH CONTROL-VOZ 1 "December 2026" "control-voz 0.1.4" "User Commands"
+.TH CONTROL-VOZ 1 "December 2026" "control-voz 0.1.5" "User Commands"
 .SH NAME
 control-voz \- Escúchame: dictado y control por voz para Linux Mint Cinnamon
 .SH SYNOPSIS
@@ -7,10 +7,12 @@ control-voz \- Escúchame: dictado y control por voz para Linux Mint Cinnamon
 Escúchame muestra un indicador en la bandeja del panel de Cinnamon con tres estados:
 apagado (gris), control activo (verde) y dictado activo (ámbar).
 .SH VOICE COMMANDS
-Di «escúchame» para activar el control y «ensordece» para silenciarlo y volver a apagado.
-«ensordece» deja de dictar y de ejecutar comandos, pero no cierra el micrófono: si está
-activa la opción de oír estas frases en apagado, el programa sigue escuchando «escúchame»
-para reactivarse.
+En apagado, di «escúchame» para activar el control y «ensordece» para silenciarlo y volver a apagado.
+«ensordece» funciona desde cualquier modo: deja de dictar y de ejecutar comandos, pero no cierra
+el micrófono; si está activa la opción de oír estas frases en apagado, el programa sigue
+escuchando «escúchame» para reactivarse.
+En dictado, el texto es texto y los comandos no se ejecutan: di «modo control» para pasar a
+control activo y «modo dictado» para volver a dictado.
 .SH CONFIGURATION
 La configuración se guarda en ~/.config/control-voz/config.json.
 .SH AUTHOR
