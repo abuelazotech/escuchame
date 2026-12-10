@@ -12,6 +12,12 @@ license = {text = "MIT"}
 authors = [{name = "Angelino Santana (El Abuelazo Tech)"}]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/abuelazotech/escuchame"
+Repository = "https://github.com/abuelazotech/escuchame"
+Issues = "https://github.com/abuelazotech/escuchame/issues"
+Releases = "https://github.com/abuelazotech/escuchame/releases"
+
 [project.scripts]
 control-voz = "control_voz.app:main"
 

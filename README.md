@@ -1,65 +1,199 @@
 # Escúchame
 
-![Escúchame](assets/escuchame-512.png)
+![Escúchame](assets/social-preview.png)
 
-Aplicación para Linux Mint Cinnamon que permite controlar el escritorio por voz y usar dictado, con indicador permanente en la bandeja del panel.
+**Dictado y control del escritorio por voz para Linux Mint Cinnamon.** Funciona
+sin conexión: el audio no sale de tu ordenador.
 
-Repositorio: https://github.com/abuelazotech/escuchame
+Escúchame vive en la bandeja del panel. Con una tecla o una frase pasa entre
+Apagado, Control activo y Dictado activo. En Dictado escribe lo que dices en la
+ventana que tengas delante; en Control ejecuta los comandos que tú configures.
+
+- Repositorio: https://github.com/abuelazotech/escuchame
+- Descargas: https://github.com/abuelazotech/escuchame/releases
+- Licencia: MIT
+- Hecho por [El Abuelazo Tech](https://www.youtube.com/@ElAbuelazoTech)
 
 ## Estados
 
-- **Apagado** (gris): no ejecuta comandos ni dictado, pero el micrófono sigue abierto.
-- **Control activo** (verde): escucha frases y ejecuta comandos configurados.
-- **Dictado activo** (ámbar): escribe el texto reconocido en la aplicación activa.
+| Estado | Color | Qué hace |
+| --- | --- | --- |
+| Apagado | Gris | No dicta ni ejecuta comandos. Si la opción está marcada, sigue oyendo «escúchame» y «ensordece». |
+| Control activo | Verde | Escucha las frases de la lista de comandos y las ejecuta. |
+| Dictado activo | Ámbar | Escribe el texto reconocido en la ventana activa. Los comandos no se ejecutan. |
 
-El cambio de estado se hace desde el icono del panel, con la tecla rápida configurable (por defecto `Super+Alt+V`) o con frases de voz.
+Cambia de estado desde el icono del panel, con la tecla rápida (por defecto
+`Super+Alt+V`) o con la voz:
 
-Palabras y frases de voz:
-
-- «escúchame» activa **Control activo** desde Apagado. Si lo dices mientras dictas, se escribe como texto normal.
+- «escúchame» activa **Control activo** desde Apagado. Si lo dices mientras
+  dictas, se escribe como texto normal.
 - «modo control» pasa a **Control activo** desde Dictado.
 - «modo dictado» pasa a **Dictado activo**.
-- «ensordece» vuelve a **Apagado** desde cualquier modo: deja de dictar y de ejecutar comandos, pero **no apaga el micrófono**.
-- En **Dictado activo** el texto es texto: los comandos **no** se ejecutan. Para ejecutar uno, di «modo control» y dilo en **Control activo**.
-- Con la opción «Oír «escúchame» y «ensordece» incluso en Apagado» marcada, en Apagado el micrófono sigue escuchando solo esas dos frases para poder reactivarse por voz.
+- «ensordece» vuelve a **Apagado** desde cualquier modo: deja de dictar y de
+  ejecutar comandos, pero **no apaga el micrófono**.
+- En **Dictado activo** el texto es texto: los comandos **no** se ejecutan.
+  Para ejecutar uno, di «modo control» y dilo en **Control activo**.
 
-## Indicador de panel
+## Instalación
 
-- Ubicación: bandeja del sistema del panel de Cinnamon (normalmente abajo a la derecha).
-- Visible mientras la aplicación está en ejecución.
-- Menú: Activar control, Activar dictado, Apagar, Configuración, Salir.
+Requisitos: **Linux Mint 22.x Cinnamon con X11**. Wayland no está soportado
+porque la aplicación necesita controlar la ventana activa.
 
-## Requisitos
+### Desde el paquete .deb (recomendado)
 
-- Linux Mint Cinnamon (X11)
-- Python 3, GTK3, XApp
-- `vosk`, `parec`/PulseAudio, `xdotool`
-- Modelo Vosk en `~/.local/share/control-voz/modelos/...` o ruta configurada
+1. Entra en [Releases](https://github.com/abuelazotech/escuchame/releases) y
+   descarga `control-voz_0.1.5_amd64.deb`.
+2. Instálalo desde una terminal:
+
+   ```bash
+   sudo apt install ./control-voz_0.1.5_amd64.deb
+   ```
+
+3. Abre **Escúchame** desde el menú. Aparecerá el icono en la bandeja del panel.
+4. Haz clic en el icono, entra en **Configuración** y marca **Iniciar con la
+   sesión** si quieres que arranque solo.
+5. Elige el micrófono con **Detectar** y pulsa **Guardar**.
+
+El paquete incluye **Vosk** y el **modelo pequeño de español**
+(`vosk-model-small-es-0.42`), así que funciona nada más instalar, sin `pip` y
+sin descargar modelos. Es un paquete para **amd64** (PC de 64 bits).
+
+### Modelo grande opcional (mejor dictado)
+
+El modelo pequeño reconoce bien, pero el grande
+(`vosk-model-es-0.42`, unos 2,3 GB) comete menos errores. Es opcional:
+
+```bash
+mkdir -p ~/.local/share/control-voz/modelos
+cd ~/.local/share/control-voz/modelos
+curl -LO https://alphacephei.com/vosk/models/vosk-model-es-0.42.zip
+unzip vosk-model-es-0.42.zip
+```
+
+Después, en **Configuración → General**:
+
+- **Modelo de dictado:** elige la carpeta
+  `~/.local/share/control-voz/modelos/vosk-model-es-0.42`.
+- **Modelo ligero (voz y comandos):** déjalo en el modelo pequeño que ya viene
+  instalado. Así los comandos responden rápido y el modelo grande solo se carga
+  al dictar.
+
+El modelo grande se libera solo a los 90 segundos de dejar el dictado, para no
+mantener 2,3 GB de memoria ocupados.
+
+### Instalación desde el código
+
+Para probar cambios o si prefieres no usar el `.deb`:
+
+```bash
+sudo apt install python3 python3-gi gir1.2-gtk-3.0 gir1.2-xapp-1.0 \
+  gir1.2-keybinder-3.0 python3-cffi-backend python3-requests python3-tqdm \
+  python3-srt xdotool xclip pulseaudio-utils
+python3 -m pip install --user --break-system-packages vosk==0.3.45
+
+git clone https://github.com/abuelazotech/escuchame.git
+cd escuchame
+# Descarga el modelo pequeño y descomprímelo en la ruta que prefieras.
+PYTHONPATH=src python3 -m control_voz.app
+```
+
+La aplicación avisa al arrancar si falta Vosk, el modelo, `parec` o `xdotool`,
+y enlaza a esta sección.
 
 ## Uso
 
-```bash
-control-voz
-```
+1. Abre Escúchame y espera a que aparezca el icono en la bandeja.
+2. Pulsa `Super+Alt+V` o di «escúchame» para activar **Control activo**.
+3. Pulsa otra vez para pasar a **Dictado activo** y habla despacio en la ventana
+   donde quieras escribir.
+4. Di «modo control» para volver a los comandos, o «ensordece» para apagarlo.
+
+Consejos:
+
+- Habla en frases cortas y separa bien las palabras.
+- Si un comando no salta, revisa su frase en la pestaña **Comandos**.
+- Si una palabra se reconoce mal, corrígela una vez en **Correcciones** y se
+  aplicará también al dictado.
 
 ## Configuración
 
-La GUI permite:
-- Añadir/editar comandos de voz (frase, acción, valor).
-- Añadir palabras/frases al diccionario de reconocimiento.
-- Corregir frases mal reconocidas desde la pestaña **Correcciones**.
-- Cambiar el modelo de dictado, el modelo ligero (voz y comandos), el hotkey y el micrófono.
+La ventana de configuración permite:
 
-Archivo de configuración: `~/.config/control-voz/config.json`.
-Correcciones: `~/.config/control-voz/correcciones.txt`.
-Frases no reconocidas: `~/.config/control-voz/no-reconocido.txt`.
+- Añadir, editar y activar comandos de voz (frase, acción y valor).
+- Añadir palabras al diccionario de reconocimiento.
+- Corregir frases mal reconocidas.
+- Elegir el modelo de dictado, el modelo ligero, la tecla rápida y el micrófono.
+- Mostrar notificaciones, iniciar con la sesión y arrancar en Apagado.
 
-## Empaquetado
+Archivos:
+
+- Configuración: `~/.config/control-voz/config.json`
+- Correcciones: `~/.config/control-voz/correcciones.txt`
+- Frases no reconocidas: `~/.config/control-voz/no-reconocido.txt`
+
+## Indicador del panel
+
+- Vive en la bandeja del sistema del panel de Cinnamon.
+- Menú: **Activar control**, **Activar dictado**, **Apagar**, **Configuración**
+  y **Salir**.
+- El color y el icono cambian según el estado: gris, verde o ámbar.
+
+## Solución de problemas
+
+**No aparece el icono.** Comprueba que la aplicación está abierta y que la
+bandeja del panel está visible. En Cinnamon: clic derecho en el panel →
+**Añadir applets** → **Bandeja del sistema**.
+
+**No reacciona a la voz.** Revisa en **Configuración → General** que el
+micrófono elegido es el correcto, que el modelo está en su ruta y que estás en
+X11. Prueba el micrófono con otra aplicación.
+
+**No escribe al dictar.** El dictado pega el texto en la ventana activa. Si la
+aplicación usa otra combinación, cambia `paste_shortcut` en la configuración a
+`ctrl+v` o `ctrl+shift+v`. En terminales (Wave, Ghostty, Aider) se usa
+`Ctrl+Shift+V` automáticamente.
+
+**Se come palabras o inventa frases.** Usa el modelo grande, acerca el
+micrófono y habla en frases cortas. Revisa también **Correcciones**.
+
+**«ensordece» no apaga el micrófono.** Es intencionado: deja de dictar y de
+ejecutar comandos, pero sigue escuchando «escúchame» para reactivarse. Puedes
+desactivarlo en **Configuración → General**.
+
+## Privacidad
+
+El reconocimiento se hace en tu ordenador con Vosk. Escúchame no envía audio,
+texto ni estadísticas a ningún servidor. Solo se conecta a internet si tú
+descaragas un modelo o actualizas el paquete.
+
+## Desinstalar
 
 ```bash
+sudo apt remove control-voz
+rm -rf ~/.config/control-voz
+```
+
+El segundo comando borra la configuración, los comandos y las correcciones.
+Si quieres conservarlos, no lo ejecutes.
+
+## Compilar el paquete
+
+```bash
+sudo apt install dpkg-dev curl python3
 ./build.sh
 ```
 
-## Nota
+El script descarga Vosk y el modelo pequeño con versiones y sumas SHA-256
+fijadas, y genera `dist/control-voz_<versión>_amd64.deb`. La primera vez
+necesita internet; después reutiliza la caché `.build-cache/`.
 
-El reconocimiento offline depende del modelo Vosk y del micrófono. El dictado se escribe en la ventana activa; evita usar dictado en campos sensibles.
+Pruebas:
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests
+```
+
+## Licencia
+
+El código de Escúchame es MIT. Vosk y el modelo de voz son Apache 2.0; consulta
+[`THIRD-PARTY.md`](THIRD-PARTY.md) y [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).

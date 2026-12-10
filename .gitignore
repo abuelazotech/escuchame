@@ -15,3 +15,4 @@ paquete_control_voz/usr/
 debian/.debhelper/
 debian/files
 debian/control-voz*
+.build-cache/

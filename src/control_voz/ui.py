@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import shlex
+import shutil
 
 import gi
 
@@ -81,6 +83,51 @@ class ControlVozApp:
         self.engine.start()
         self._bind_hotkey()
         GLib.timeout_add(500, self._refresh_tooltip)
+        GLib.idle_add(self._check_entorno)
+
+    def _check_entorno(self):
+        """Avisa una vez si falta algo imprescindible para que se oiga."""
+        faltan = []
+        try:
+            import vosk  # noqa: F401
+        except Exception:
+            faltan.append("Vosk y sus dependencias de Python")
+        modelo = str(self.config.get("model_path", "") or "").strip()
+        if not modelo or not os.path.isdir(modelo):
+            faltan.append("el modelo de voz en español")
+        if not shutil.which("parec"):
+            faltan.append("parec (paquete pulseaudio-utils)")
+        if not shutil.which("xdotool"):
+            faltan.append("xdotool (para escribir el dictado)")
+        if not faltan:
+            return False
+
+        detalle = "\n".join(f"• {x}" for x in faltan)
+        dialogo = Gtk.MessageDialog(
+            title=APP_NAME,
+            flags=0,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Escúchame no puede empezar todavía",
+        )
+        dialogo.format_secondary_text(
+            f"Falta:\n{detalle}\n\n"
+            f"Ruta del modelo: {modelo or '(sin configurar)'}\n\n"
+            "La versión .deb oficial incluye Vosk y el modelo pequeño, así que "
+            "basta con instalarla. Si has instalado desde el código, sigue la "
+            "sección «Instalación desde el código» del README."
+        )
+        dialogo.add_button("Abrir instrucciones", Gtk.ResponseType.HELP)
+        dialogo.add_button("Cerrar", Gtk.ResponseType.CLOSE)
+        respuesta = dialogo.run()
+        dialogo.destroy()
+        if respuesta == Gtk.ResponseType.HELP:
+            Gtk.show_uri_on_window(
+                None,
+                "https://github.com/abuelazotech/escuchame#instalación",
+                Gtk.get_current_event_time(),
+            )
+        return False
 
     def _build_menu(self):
         menu = Gtk.Menu()

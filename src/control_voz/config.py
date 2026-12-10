@@ -8,7 +8,18 @@ from typing import Any
 APP_ID = "control-voz"
 APP_NAME = "Escúchame"
 DEFAULT_HOTKEY = "<Super><Alt>v"
-DEFAULT_MODEL = str(Path.home() / ".local/share/control-voz/modelos/vosk-model-small-es-0.42")
+PACKAGED_MODEL = "/usr/share/control-voz/modelos/vosk-model-small-es-0.42"
+USER_MODEL = str(Path.home() / ".local/share/control-voz/modelos/vosk-model-small-es-0.42")
+
+
+def default_model_path() -> str:
+    """Prefiere el modelo incluido en el .deb; si no, el del usuario."""
+    if os.path.isdir(PACKAGED_MODEL):
+        return PACKAGED_MODEL
+    return USER_MODEL
+
+
+DEFAULT_MODEL = default_model_path()
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "model_path": DEFAULT_MODEL,

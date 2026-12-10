@@ -12,11 +12,24 @@
     <name>Angelino Santana (El Abuelazo Tech)</name>
   </developer>
   <url type="homepage">https://github.com/abuelazotech/escuchame</url>
+  <url type="bugtracker">https://github.com/abuelazotech/escuchame/issues</url>
   <launchable type="desktop-id">control-voz.desktop</launchable>
   <provides><binary>control-voz</binary></provides>
   <categories>
     <category>Utility</category>
     <category>Accessibility</category>
   </categories>
+  <releases>
+    <release version="0.1.5" date="2026-12-03">
+      <description>
+        <p>El dictado ya no ejecuta comandos por error y el modelo grande solo se carga mientras dictas. El paquete incluye Vosk y el modelo pequeño de español.</p>
+      </description>
+    </release>
+    <release version="0.1.4" date="2026-12-02">
+      <description>
+        <p>Arregla el dictado en terminales como Wave, Ghostty o Aider.</p>
+      </description>
+    </release>
+  </releases>
   <content_rating type="oars-1.1"/>
 </component>
