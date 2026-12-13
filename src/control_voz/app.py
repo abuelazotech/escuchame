@@ -9,7 +9,7 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # type: ignore
+from gi.repository import GLib, Gtk  # type: ignore
 
 try:
     from .ui import ControlVozApp
@@ -51,6 +51,11 @@ def main():
 
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     app = ControlVozApp()
+    # Otros programas (p. ej. el applet del panel) pueden pedir la ventana de
+    # configuración con SIGUSR1 en vez de lanzar una segunda instancia.
+    signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(app.open_settings))
+    # SIGUSR2 cicla el modo (apagado -> control -> dictado), como la tecla rápida.
+    signal.signal(signal.SIGUSR2, lambda *_: GLib.idle_add(app.toggle_state))
     try:
         Gtk.main()
     except KeyboardInterrupt:

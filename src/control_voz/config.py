@@ -27,10 +27,24 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # El de dictado (model_path) se carga solo al dictar y se libera después.
     "light_model_path": DEFAULT_MODEL,
     "dictation_unload_seconds": 90,
+    # Motor de dictado: "vosk" (por defecto) o "hex" (backend Hex/Parakeet,
+    # requiere el paquete hex instalado; si no está disponible se usa Vosk).
+    "dictation_engine": "vosk",
+    "hex_path": "",  # vacío = buscar "hex" en el PATH (o /usr/bin/hex)
     "hotkey": DEFAULT_HOTKEY,
     "state": "off",  # off | command | dictation
     "start_off": True,
     "wake_word_enabled": True,
+    # Combinación+clic izquierdo selecciona la palabra bajo el puntero para
+    # corregirla a mano (solo X11; en Wayland el selector se desactiva solo).
+    # "super+alt" por defecto: libre en Cinnamon (Alt solo lo usa el gestor de
+    # ventanas para mover ventanas, y Super solo abriría el menú de Cinnamon
+    # al soltar). Otras opciones: "alt", "ctrl+alt", "super".
+    "manual_word_select": True,
+    "manual_word_select_modifier": "super+alt",
+    # Icono en la bandeja del panel. Apágalo si otro indicador (p. ej. el
+    # applet de modos) ya muestra el estado: el motor sigue funcionando igual.
+    "show_tray_icon": True,
     "autostart": False,
     "show_notifications": True,
     "microphone_source": "",

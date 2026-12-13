@@ -7,6 +7,7 @@ import shutil
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("XApp", "1.0")
 try:
     gi.require_version("Keybinder", "3.0")
@@ -14,11 +15,12 @@ try:
 except Exception:
     Keybinder = None
 
-from gi.repository import Gio, GLib, Gtk, XApp  # type: ignore
+from gi.repository import Gdk, Gio, GLib, Gtk, XApp  # type: ignore
 
 from .config import APP_NAME, DEFAULT_MODEL, ensure_config, save_config
 from .corrections import load_corrections, normalize_text, save_corrections
 from .engine import EngineEvent, VoiceEngine
+from .manual_select import ManualWordPicker
 
 
 STATE_LABELS = {
@@ -32,6 +34,35 @@ STATE_ICONS = {
     "command": "control-voz-command",
     "dictation": "control-voz-dictation",
 }
+
+# Aviso de palabra aprendida: fondo gris claro y texto oscuro en negritas
+# para que destaque sobre el escritorio oscuro sin deslumbrar.
+POPUP_CSS = b"""
+.cv-aprendido {
+    background-color: #d9d9d9;
+    border: 3px solid #8f8f8f;
+}
+.cv-aprendido label {
+    color: #111111;
+    font-weight: bold;
+}
+"""
+_popup_css_provider = None
+
+
+def _install_popup_css() -> None:
+    global _popup_css_provider
+    if _popup_css_provider is not None:
+        return
+    pantalla = Gdk.Screen.get_default()
+    if pantalla is None:
+        return
+    provider = Gtk.CssProvider()
+    provider.load_from_data(POPUP_CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        pantalla, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+    _popup_css_provider = provider
 
 
 class ListeningPopup(Gtk.Window):
@@ -52,9 +83,22 @@ class ListeningPopup(Gtk.Window):
         box.pack_start(self.label, True, True, 0)
         self.add(box)
         self._timeout = None
+        _install_popup_css()
 
-    def show_message(self, text: str, seconds: int) -> None:
-        self.label.set_markup(f"<b><big>{text}</big></b>")
+    def show_message(self, text: str, seconds: int, destacado: bool = False) -> None:
+        contexto = self.get_style_context()
+        if destacado:
+            contexto.add_class("cv-aprendido")
+        else:
+            contexto.remove_class("cv-aprendido")
+        texto = GLib.markup_escape_text(text)
+        if destacado:
+            # Un poco más grande que el resto de avisos, además de la negrita.
+            self.label.set_markup(
+                f'<span size="x-large" weight="bold">{texto}</span>'
+            )
+        else:
+            self.label.set_markup(f"<b><big>{texto}</big></b>")
         self.show_all()
         if self._timeout is not None:
             GLib.source_remove(self._timeout)
@@ -69,6 +113,7 @@ class ListeningPopup(Gtk.Window):
 
 class ControlVozApp:
     def __init__(self):
+        self.manual_picker = None
         self.config = ensure_config()
         start_off = bool(self.config.get("start_off", True))
         if start_off:
@@ -80,10 +125,47 @@ class ControlVozApp:
         self.indicator.set_tooltip_text(APP_NAME)
         self._build_menu()
         self._apply_state(self.config.get("state", "off"), save=start_off)
+        if not self.config.get("show_tray_icon", True):
+            try:
+                self.indicator.set_visible(False)
+            except Exception:
+                pass
         self.engine.start()
         self._bind_hotkey()
+        self._start_manual_picker()
         GLib.timeout_add(500, self._refresh_tooltip)
         GLib.idle_add(self._check_entorno)
+
+    def _start_manual_picker(self):
+        """Combinación+clic para seleccionar una palabra y corregirla a mano.
+
+        Si no hay X11 utilizable, Escúchame sigue funcionando sin el gesto.
+        """
+        self.manual_picker = None
+        if not self.config.get("manual_word_select", True):
+            return
+        try:
+            picker = ManualWordPicker(
+                on_alt_click=self.engine.manual_word_at,
+                on_confirm=self.engine.confirm_correction_manual,
+                on_cancel=self.engine.cancel_correction_manual,
+                modifier=str(self.config.get("manual_word_select_modifier", "super+alt") or "super+alt"),
+                on_tick=self.engine.expire_correction_if_stale,
+                on_activity=self.engine.touch_correction,
+            )
+            picker.start()
+            self.engine._correction_key_grab = picker.set_key_grab
+            self.engine._manual_gesture_label = picker.gesture_label
+            self.manual_picker = picker
+        except Exception:
+            try:
+                GLib.idle_add(
+                    self.popup.show_message,
+                    "El clic de corrección no está disponible en esta sesión",
+                    3,
+                )
+            except Exception:
+                pass
 
     def _check_entorno(self):
         """Avisa una vez si falta algo imprescindible para que se oiga."""
@@ -198,6 +280,9 @@ class ControlVozApp:
             GLib.idle_add(self.popup.show_message, "Escuchando...", 3)
         elif event.kind == "sleep":
             GLib.idle_add(self.popup.show_message, "En silencio...", 2)
+        elif event.kind == "notice":
+            aprendida = event.text.startswith("Aprendido")
+            GLib.idle_add(self.popup.show_message, event.text, 6, aprendida)
         elif event.kind == "info":
             GLib.idle_add(self.indicator.set_tooltip_text, f"{APP_NAME}: {event.text}")
 
@@ -221,6 +306,9 @@ class ControlVozApp:
     def quit(self):
         try:
             self.popup.hide()
+            picker = getattr(self, "manual_picker", None)
+            if picker is not None:
+                picker.stop()
             self.engine.stop()
         finally:
             Gtk.main_quit()
@@ -279,14 +367,14 @@ class SettingsWindow(Gtk.Window):
 
 <b>3. Activar, silenciar y dictar</b>
 1. Escúchame arranca en estado Apagado (gris).
-2. En Apagado, di <i>escúchame</i>: pasa a Control activo (verde) y aparece «Escuchando...» durante 3 segundos.
+2. En Apagado, di <i>escúchame</i>: pasa a Control activo (verde) y aparece «Escuchando...» durante 3 segundos. También puedes decir <i>modo dictado</i> o <i>modo control</i> para activar ese modo directamente.
 3. En Control activo, los comandos se ejecutan al decirlos.
 4. Di <i>modo dictado</i> para escribir lo que digas. En Dictado activo el texto es texto: los comandos no se ejecutan.
 5. Para volver a Control activo desde Dictado, di <i>modo control</i>.
-6. Di <i>ensordece</i> para volver a Apagado desde cualquier modo: deja de dictar y de ejecutar comandos, pero no cierra el micrófono. Aparece «En silencio...».
+6. Di <i>ensordece</i> o <i>apagar</i> para volver a Apagado desde cualquier modo: deja de dictar y de ejecutar comandos, pero no cierra el micrófono. Aparece «En silencio...».
 7. «escúchame» solo cambia de modo en Apagado; si lo dices dictando, se escribe como texto normal.
 8. También puedes usar el icono del panel, la tecla <b>Super+Alt+V</b> o la frase <i>apagar control</i>.
-9. En <b>General</b> puedes desactivar que se oigan «escúchame» y «ensordece» en Apagado, y el arranque desactivado.
+9. En <b>General</b> puedes desactivar que se oigan «escúchame», los cambios de modo y «ensordece» en Apagado, y el arranque desactivado.
 
 <b>Consejos</b>
 - Usa frases cortas y diferentes entre sí.
@@ -323,12 +411,18 @@ class SettingsWindow(Gtk.Window):
 - Las correcciones también se aplican a lo que se escribe al dictar.
 - Solo se cambia la parte corregida: se conservan mayúsculas, tildes y signos del resto del texto.
 - La palabra corregida se escribe tal como la dijiste en el paso 3.
+- En dictado, di <i>enmendar</i> para seleccionar la última palabra y corregirla hablando. <i>Ampliar</i> extiende la selección hacia atrás (error de dos palabras), <i>anterior</i> y <i>siguiente</i> la mueven, y <i>continuar</i> sale sin cambiar.
+- Al decir la palabra correcta, la corrección se aprende sola: la próxima vez que el reconocedor oiga la palabra mala, escribirá la buena. La palabra buena puede ser de una o dos palabras (por ejemplo, <i>Abuelazo Tech</i>); una frase más larga no se aprende.
+- <b>A mano con el ratón:</b> mantén <b>Super+Alt</b> y haz clic izquierdo sobre una palabra mal escrita (sin arrastrar). Esa palabra queda seleccionada «en bloque» (resaltada), lista para reemplazarla, aunque sea un fragmento de un error partido en dos o tres palabras.
+- Con la palabra seleccionada, escribe la correcta a mano y pulsa <b>ENTER</b>: pasa al diccionario de correcciones y ese ENTER no escribe un salto de línea. Si ENTER no se agarra en tu ventana, di <i>confirmar</i> (equivale a ENTER) o <i>borrar</i> para eliminar el fragmento seleccionado sin aprender nada.
+- Si pulsas ENTER sin escribir nada, se borra solo ese fragmento (sin aprender nada). Repite Super+Alt+clic + ENTER por cada fragmento sobrante.
+- <b>ESC</b> cancela la corrección sin cambiar nada. El color del resaltado depende de la aplicación: en las GTK, Qt/KDE y en Wave (tema <i>Claro (selección amarilla)</i>) es amarillo claro con letra negra; en otras apps usa el color de su propio tema.
 
 <b>Consejos</b>
 - Corrige lo mínimo, por ejemplo <i>cadenlai</i>, en vez de frases largas.
 - Para nombres de aplicaciones, a veces basta con añadir la frase mal dicha en la pestaña <b>Comandos</b>.
-- En dictado, «escúchame» se escribe como texto; «ensordece», «modo control» y «modo dictado» sí se interpretan.
-- «modo control» pasa a Control activo y «modo dictado» vuelve a dictado; «ensordece» apaga.
+- En dictado, «escúchame» se escribe como texto; «ensordece», «apagar», «modo control» y «modo dictado» sí se interpretan.
+- «modo control» pasa a Control activo y «modo dictado» vuelve a dictado; «ensordece» o «apagar» apagan.
 - Si cuesta entenderte, revisa el modelo Vosk y el micrófono en <b>General</b>.
 """)
 
@@ -547,10 +641,11 @@ class SettingsWindow(Gtk.Window):
         self.autostart_check.set_active(bool(self.config.get("autostart", False)))
         box.pack_start(self.autostart_check, False, False, 0)
 
-        self.wake_check = Gtk.CheckButton(label="Oír «escúchame» y «ensordece» incluso en Apagado")
+        self.wake_check = Gtk.CheckButton(label="Oír «escúchame», los modos y «ensordece» incluso en Apagado")
         self.wake_check.set_tooltip_text(
-            "Marcado: en Apagado el micrófono sigue escuchando solo esas dos frases. "
-            "Desmarcado: en Apagado no reacciona a la voz; activa desde el icono o con Super+Alt+V."
+            "Marcado: en Apagado el micrófono sigue escuchando «escúchame», «modo control», "
+            "«modo dictado» y «ensordece»/«apagar». Desmarcado: en Apagado no reacciona a la voz; "
+            "activa desde el icono o con Super+Alt+V."
         )
         self.wake_check.set_active(bool(self.config.get("wake_word_enabled", True)))
         box.pack_start(self.wake_check, False, False, 0)
@@ -559,16 +654,27 @@ class SettingsWindow(Gtk.Window):
         self.start_off_check.set_active(bool(self.config.get("start_off", True)))
         box.pack_start(self.start_off_check, False, False, 0)
 
+        self.manual_select_check = Gtk.CheckButton(
+            label="Super+Alt+clic selecciona una palabra para corregirla a mano"
+        )
+        self.manual_select_check.set_tooltip_text(
+            "Mantén Super+Alt y haz clic izquierdo sobre una palabra mal escrita: "
+            "queda seleccionada para corregirla hablando o escribiendo + ENTER. "
+            "Solo funciona en sesión X11. El cambio se aplica al reiniciar Escúchame."
+        )
+        self.manual_select_check.set_active(bool(self.config.get("manual_word_select", True)))
+        box.pack_start(self.manual_select_check, False, False, 0)
+
         save = Gtk.Button(label="Guardar")
         save.connect("clicked", self._save)
         box.pack_start(save, False, False, 0)
 
         info = Gtk.Label(
             label="Estados: Apagado (gris), Control activo (verde), Dictado activo (ámbar). "
-                  "En Apagado, «escúchame» activa el control. «modo control» y «modo dictado» "
-                  "cambian entre control y dictado. «ensordece» vuelve a Apagado: deja de dictar "
-                  "y de ejecutar comandos, pero el micrófono sigue abierto y, si está marcada la "
-                  "opción anterior, sigue oyendo «escúchame» para reactivarse.",
+                  "En Apagado, «escúchame» activa el control, y «modo control» y «modo dictado» "
+                  "activan ese modo directamente. «ensordece» o «apagar» vuelven a Apagado: dejan "
+                  "de dictar y de ejecutar comandos, pero el micrófono sigue abierto y, si está "
+                  "marcada la opción anterior, sigue oyendo esas frases para reactivarse.",
             xalign=0,
         )
         info.set_line_wrap(True)
@@ -828,6 +934,7 @@ class SettingsWindow(Gtk.Window):
         self.config["autostart"] = self.autostart_check.get_active()
         self.config["wake_word_enabled"] = self.wake_check.get_active()
         self.config["start_off"] = self.start_off_check.get_active()
+        self.config["manual_word_select"] = self.manual_select_check.get_active()
         self._persist_corrections()
         self._apply_autostart(self.config["autostart"])
         self.on_save(self.config)

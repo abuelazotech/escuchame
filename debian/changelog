@@ -1,3 +1,25 @@
+control-voz (0.1.6) stable; urgency=medium
+
+  * Añadir el motor de dictado Hex (Parakeet) como alternativa a Vosk, con
+    transcripción por segmentos silenciosos; Vosk sigue siendo el motor por
+    defecto y el respaldo automático si Hex no está disponible.
+  * Corrección en vivo por voz: «enmendar» selecciona la última palabra
+    escrita y «anterior», «siguiente», «ampliar» y «continuar» navegan la
+    selección. Al decir la palabra correcta se aprende la corrección
+    (palabra mala ⇒ buena) en el diccionario de correcciones.
+  * Selección manual de una palabra con Super+Alt+clic (solo X11) para
+    corregirla escribiendo la buena y confirmando con ENTER o por voz
+    («confirmar»); ENTER sin escribir borra el fragmento y ESC cancela.
+    La corrección en espera caduca sola si no se usa.
+  * Los comandos de corrección toleran transcripciones parecidas (p. ej.
+    «confirmare») y el texto dictado transcrito en cirílico se pasa a
+    alfabeto latino antes de escribirse.
+  * Pitido de confirmación al seleccionar, aprender o borrar una palabra
+    en modo corrección, para quien no distinga el resaltado en pantalla.
+  * Actualizar la ayuda de la ventana de configuración y el README.
+
+ -- Angelino Santana (El Abuelazo Tech) <elabuelazotech@gmail.com>  Sun, 13 Dec 2026 20:54:52 +0000
+
 control-voz (0.1.5) stable; urgency=medium
 
   * Evitar que el dictado ejecute comandos por error: en Dictado activo el texto

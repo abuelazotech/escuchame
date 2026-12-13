@@ -56,6 +56,38 @@ class TestEngineWake(unittest.TestCase):
     def test_wake_word_enabled_can_be_disabled(self):
         self.assertFalse(self.engine(wake_word_enabled=False).wake_word_enabled)
 
+    def test_modo_dictado_desde_apagado(self):
+        engine = self.engine()
+        self.assertTrue(engine._handle_mode_phrase("modo dictado"))
+        self.assertEqual(engine.state, "dictation")
+        self.assertEqual([event.kind for event in self.events], ["state"])
+
+    def test_modo_control_desde_apagado(self):
+        engine = self.engine()
+        self.assertTrue(engine._handle_mode_phrase("Modo control."))
+        self.assertEqual(engine.state, "command")
+
+    def test_los_modos_cambian_entre_si(self):
+        engine = self.engine()
+        engine.set_state("command")
+        self.assertTrue(engine._handle_mode_phrase("modo dictado"))
+        self.assertEqual(engine.state, "dictation")
+        self.assertTrue(engine._handle_mode_phrase("modo control"))
+        self.assertEqual(engine.state, "command")
+
+    def test_apagar_desde_cualquier_modo(self):
+        for estado in ("off", "command", "dictation"):
+            with self.subTest(estado=estado):
+                engine = self.engine()
+                engine.set_state(estado)
+                self.assertTrue(engine._handle_mode_phrase("apagar"))
+                self.assertEqual(engine.state, "off")
+
+    def test_apagar_no_se_dispara_dentro_de_una_frase(self):
+        engine = self.engine()
+        self.assertFalse(engine._handle_mode_phrase("vamos a apagar la luz"))
+        self.assertEqual(engine.state, "off")
+
 
 if __name__ == "__main__":
     unittest.main()

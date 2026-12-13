@@ -18,7 +18,7 @@ ventana que tengas delante; en Control ejecuta los comandos que tú configures.
 
 | Estado | Color | Qué hace |
 | --- | --- | --- |
-| Apagado | Gris | No dicta ni ejecuta comandos. Si la opción está marcada, sigue oyendo «escúchame» y «ensordece». |
+| Apagado | Gris | No dicta ni ejecuta comandos. Si la opción está marcada, sigue oyendo «escúchame», los cambios de modo y «ensordece»/«apagar». |
 | Control activo | Verde | Escucha las frases de la lista de comandos y las ejecuta. |
 | Dictado activo | Ámbar | Escribe el texto reconocido en la ventana activa. Los comandos no se ejecutan. |
 
@@ -27,10 +27,10 @@ Cambia de estado desde el icono del panel, con la tecla rápida (por defecto
 
 - «escúchame» activa **Control activo** desde Apagado. Si lo dices mientras
   dictas, se escribe como texto normal.
-- «modo control» pasa a **Control activo** desde Dictado.
-- «modo dictado» pasa a **Dictado activo**.
-- «ensordece» vuelve a **Apagado** desde cualquier modo: deja de dictar y de
-  ejecutar comandos, pero **no apaga el micrófono**.
+- «modo control» activa **Control activo** (también desde Apagado).
+- «modo dictado» activa **Dictado activo** (también desde Apagado).
+- «ensordece» o «apagar» vuelven a **Apagado** desde cualquier modo: dejan de
+  dictar y de ejecutar comandos, pero **no apagan el micrófono**.
 - En **Dictado activo** el texto es texto: los comandos **no** se ejecutan.
   Para ejecutar uno, di «modo control» y dilo en **Control activo**.
 
@@ -42,11 +42,11 @@ porque la aplicación necesita controlar la ventana activa.
 ### Desde el paquete .deb (recomendado)
 
 1. Entra en [Releases](https://github.com/abuelazotech/escuchame/releases) y
-   descarga `control-voz_0.1.5_amd64.deb`.
+   descarga `control-voz_0.1.6_amd64.deb`.
 2. Instálalo desde una terminal:
 
    ```bash
-   sudo apt install ./control-voz_0.1.5_amd64.deb
+   sudo apt install ./control-voz_0.1.6_amd64.deb
    ```
 
 3. Abre **Escúchame** desde el menú. Aparecerá el icono en la bandeja del panel.
@@ -106,7 +106,19 @@ y enlaza a esta sección.
 2. Pulsa `Super+Alt+V` o di «escúchame» para activar **Control activo**.
 3. Pulsa otra vez para pasar a **Dictado activo** y habla despacio en la ventana
    donde quieras escribir.
-4. Di «modo control» para volver a los comandos, o «ensordece» para apagarlo.
+4. Di «modo control» para volver a los comandos, o «ensordece»/«apagar» para apagarlo.
+
+En Dictado activo, «enmendar» selecciona la última palabra para corregirla
+hablando («ampliar», «anterior», «siguiente», «continuar»). También puedes
+mantener **Super+Alt** y hacer clic izquierdo sobre una palabra mal escrita
+para dejarla seleccionada «en bloque» (resaltada), lista para reemplazarla: di
+la palabra buena (se aprende sola), o escríbela y pulsa **ENTER** para
+aprenderla; ENTER sin escribir borra ese fragmento, y **ESC** cancela. La
+palabra buena puede tener una o dos palabras; una frase larga no se aprende.
+Así se limpian errores partidos en dos o tres palabras, fragmento a fragmento,
+y cada corrección pasa a `correcciones.txt`. El color del resaltado depende de
+la aplicación; Escúchame deja selección amarilla clara en GTK, Qt/KDE y en el
+tema `Claro (selección amarilla)` de Wave.
 
 Consejos:
 
@@ -130,6 +142,15 @@ Archivos:
 - Configuración: `~/.config/control-voz/config.json`
 - Correcciones: `~/.config/control-voz/correcciones.txt`
 - Frases no reconocidas: `~/.config/control-voz/no-reconocido.txt`
+
+### Motor de dictado Hex (opcional)
+
+Por defecto el dictado usa Vosk. Si tienes instalado **Hex**, puedes usar su motor (Parakeet) para el dictado en su lugar, conservando la activación por voz, los comandos y las correcciones de Escúchame:
+
+- En `config.json`: `"dictation_engine": "hex"` (`"hex_path"`: vacío = buscar `hex` en el PATH o `/usr/bin/hex`).
+- Requiere el paquete `hex` con su modelo descargado (`hex status` debe responder). Si Hex no está disponible, Escúchame avisa y **usa Vosk** como antes.
+- El audio se transcribe por segmentos (corta al detectar silencio tras hablar) con `hex transcribe`; el texto pasa por el mismo sistema de correcciones y puntuación hablada antes de escribirse.
+- Para volver: `"dictation_engine": "vosk"`.
 
 ## Indicador del panel
 
@@ -157,8 +178,8 @@ aplicación usa otra combinación, cambia `paste_shortcut` en la configuración 
 micrófono y habla en frases cortas. Revisa también **Correcciones**.
 
 **«ensordece» no apaga el micrófono.** Es intencionado: deja de dictar y de
-ejecutar comandos, pero sigue escuchando «escúchame» para reactivarse. Puedes
-desactivarlo en **Configuración → General**.
+ejecutar comandos, pero sigue escuchando «escúchame» (y «modo dictado»/«modo
+control») para reactivarse. Puedes desactivarlo en **Configuración → General**.
 
 ## Privacidad
 
