@@ -396,6 +396,17 @@ class TestCorreccionManual(unittest.TestCase):
         learn.assert_called_once_with("cadenlai", "kdenlive")
         self.assertFalse(eng._correcting)
 
+    def test_cancelar_por_voz_sale_sin_cambiar(self):
+        eng, events = self._engine()
+        eng._begin_correction("sotec")
+        with mock.patch.object(engine, "add_correction") as learn:
+            eng._emit_dictation_text("cancelar")
+        learn.assert_not_called()
+        self.assertEqual(eng.keys, ["Right"])  # colapsa, no borra
+        self.assertEqual(eng.typed, [])
+        self.assertFalse(eng._correcting)
+        self.assertTrue(any("cancelada" in e.text.lower() for e in events if e.kind == "notice"))
+
     def test_borrar_por_voz_elimina_el_fragmento(self):
         eng, events = self._engine()
         eng._begin_correction("sotec")

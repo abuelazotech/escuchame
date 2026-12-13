@@ -615,6 +615,15 @@ class VoiceEngine:
                 if wrong:
                     self._correcting_wrong = wrong
                 return False
+            if _is_corr_command(clave, "cancelar", "anular"):
+                # Salir de la corrección sin cambiar nada (equivale a ESC):
+                # colapsa la selección a su derecha y desactiva el modo.
+                _correction_log("voz cancelar en correccion")
+                self._send_key("Right")
+                self._end_correction()
+                self._beep()
+                self.on_event(EngineEvent("notice", "Corrección cancelada"))
+                return False
             if _is_corr_command(clave, "confirmar", "aceptar"):
                 # Equivale a ENTER tras escribir la palabra buena a mano:
                 # aprende la corrección (o borra el fragmento si no se
@@ -1237,8 +1246,10 @@ class VoiceEngine:
         """ESC durante una corrección: sale sin cambiar lo seleccionado."""
         if not self._correcting:
             return
+        _correction_log("cancel (ESC) en correccion")
         self._send_key("Right")
         self._end_correction()
+        self._beep()
         self.on_event(EngineEvent("notice", "Corrección cancelada"))
 
     def _type_text(self, text: str, backspace: bool = False) -> None:
