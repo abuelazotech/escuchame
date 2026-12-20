@@ -1,3 +1,17 @@
+control-voz (0.1.7) stable; urgency=medium
+
+  * Probar el paquete en Linux Mint 27 «Adrien» (Python 3.14): Vosk se
+    carga desde el contenido del .deb, sin depender de pip ni de los
+    paquetes de la versión anterior de Python.
+  * Corregir el archivo de bloqueo de instancia única: una segunda
+    instancia ya no borra el PID de la que está en marcha, lo que dejaba
+    al applet del panel sin poder cambiar de modo.
+  * Incluir «cancelar» por voz en modo corrección, pendiente de publicar
+    desde la 0.1.6.
+  * Actualizar el README: requisito Mint 22 o superior, probado en 27.
+
+ -- Angelino Santana (El Abuelazo Tech) <elabuelazotech@gmail.com>  Sun, 20 Dec 2026 21:46:32 +0000
+
 control-voz (0.1.6) stable; urgency=medium
 
   * Añadir el motor de dictado Hex (Parakeet) como alternativa a Vosk, con

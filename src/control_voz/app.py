@@ -24,14 +24,19 @@ def _acquire_single_instance() -> bool:
     global _LOCK_HANDLE
     runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
     path = Path(runtime) / "control-voz.lock"
-    handle = path.open("w")
+    # "a+" no trunca el archivo: una segunda instancia que pierde el bloqueo
+    # no debe borrar el PID de la instancia en marcha (lo lee el applet).
+    handle = path.open("a+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         handle.close()
         return False
+    handle.seek(0)
+    handle.truncate(0)
     handle.write(str(os.getpid()))
     handle.flush()
+    os.fsync(handle.fileno())
     _LOCK_HANDLE = handle
     return True
 

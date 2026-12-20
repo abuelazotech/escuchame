@@ -36,17 +36,18 @@ Cambia de estado desde el icono del panel, con la tecla rápida (por defecto
 
 ## Instalación
 
-Requisitos: **Linux Mint 22.x Cinnamon con X11**. Wayland no está soportado
+Requisitos: **Linux Mint 22 o superior, Cinnamon con X11** (probado en
+Mint 22.x y en Mint 27 «Adrien»). Wayland no está soportado
 porque la aplicación necesita controlar la ventana activa.
 
 ### Desde el paquete .deb (recomendado)
 
 1. Entra en [Releases](https://github.com/abuelazotech/escuchame/releases) y
-   descarga `control-voz_0.1.6_amd64.deb`.
+   descarga `control-voz_0.1.7_amd64.deb`.
 2. Instálalo desde una terminal:
 
    ```bash
-   sudo apt install ./control-voz_0.1.6_amd64.deb
+   sudo apt install ./control-voz_0.1.7_amd64.deb
    ```
 
 3. Abre **Escúchame** desde el menú. Aparecerá el icono en la bandeja del panel.
